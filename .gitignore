@@ -8,3 +8,6 @@
 /logs
 /tmp
 /cache
+/tuvi-server/node_modules
+/tuvi-server/dist
+/tuvi-server/.env
