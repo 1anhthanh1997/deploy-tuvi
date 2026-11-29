@@ -14,6 +14,18 @@ import {
 import { getBaziData } from "../utils/helper/batTu";
 
 import { getNextDay } from "../utils/helper/amDuong";
+import {
+  BatchBaziRequestBody,
+  parseBoTruGio,
+  parseOptionalInt,
+  normalizeGioiTinh,
+  computeChartV2,
+  BaziV2QueryInput,
+} from "../utils/baziV2/baziEngineV2";
+import {
+  formatBaziBatchV2,
+  formatBaziResultV2,
+} from "../utils/baziV2/baziFormatterV2";
 
 type LapDiaBanResult = {
   thapNhiCung: unknown;
@@ -312,10 +324,65 @@ const getBaziChartData = (req: Request) => {
   return getBaziData(baseInfo, data.thapNhiCung, boTruGio);
 };
 
+const buildV2QueryFromRequest = (req: Request): BaziV2QueryInput => {
+  const hoTen = String(req.query.hoten ?? "");
+  const ngaySinh = parseOptionalInt(req.query.ngaysinh);
+  const thangSinh = parseOptionalInt(req.query.thangsinh);
+  const namSinh = parseOptionalInt(req.query.namsinh);
+  if (ngaySinh === undefined || thangSinh === undefined || namSinh === undefined) {
+    throw new Error("ngaysinh, thangsinh, namsinh are required");
+  }
+  const gioSinh = parseOptionalInt(req.query.giosinh);
+  const phutSinh = parseOptionalInt(req.query.phutsinh);
+  const boTruGio = parseBoTruGio(
+    req.query.botrugio ?? req.query.boTruGio,
+    gioSinh
+  );
+  const gioiTinhRaw = req.query.gioitinh;
+  const gioiTinh =
+    gioiTinhRaw === undefined || gioiTinhRaw === ""
+      ? 1
+      : normalizeGioiTinh(gioiTinhRaw);
+  const duongLich = req.query.amlich === "on" ? false : true;
+  const timeZone = parseOptionalInt(req.query.muigio) ?? 7;
+
+  return {
+    hoTen,
+    ngaySinh,
+    thangSinh,
+    namSinh,
+    gioSinh,
+    phutSinh,
+    gioiTinh,
+    duongLich,
+    boTruGio,
+    timeZone,
+    namXemDaiVan: parseOptionalInt(req.query.namxemdaivan),
+    namXemTieuVan: parseOptionalInt(req.query.namxemtieuvan),
+    thangLuuNguyet: parseOptionalInt(req.query.thangluunguyet),
+    ngayLuuNhat: parseOptionalInt(req.query.ngayluunhat),
+    gioThoiVan: parseOptionalInt(req.query.giothoivan),
+    onlyDecade: req.query.onlyDecade === "on",
+  };
+};
+
+const getBaziResultV2 = (req: Request) => {
+  const input = buildV2QueryFromRequest(req);
+  const chart = computeChartV2(input);
+  return { baziResult: formatBaziResultV2(chart) };
+};
+
+const getBaziBatchV2 = (req: Request) => {
+  const body = req.body as BatchBaziRequestBody;
+  return { baziResult: formatBaziBatchV2(body) };
+};
+
 export default {
   calculateHoroscope,
   getStartDecadeYear,
   getBaziResult,
   getHoroscopeChart,
   getBaziChartData,
+  getBaziResultV2,
+  getBaziBatchV2,
 };

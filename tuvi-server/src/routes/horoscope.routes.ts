@@ -29,4 +29,14 @@ horoscopeRouter.get(
   horoscopeController.getBaziData
 );
 
+horoscopeRouter.get(
+  APIConfig.GET_BAZI_RESULT_V2,
+  horoscopeController.getBaziResultV2
+);
+
+horoscopeRouter.post(
+  APIConfig.POST_BAZI_BATCH_V2,
+  horoscopeController.getBaziBatchV2
+);
+
 export default horoscopeRouter;

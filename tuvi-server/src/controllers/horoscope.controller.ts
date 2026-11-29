@@ -66,10 +66,38 @@ const getBaziData = async (
   }
 };
 
+const getBaziResultV2 = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const baziResult = await horoscopeService.getBaziResultV2(req);
+    res.status(200).json(baziResult);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getBaziBatchV2 = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const baziResult = await horoscopeService.getBaziBatchV2(req);
+    res.status(200).json(baziResult);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   getHoroscope,
   getStartDecade,
   getBaziResult,
   getHoroscopeChart,
   getBaziData,
+  getBaziResultV2,
+  getBaziBatchV2,
 };
