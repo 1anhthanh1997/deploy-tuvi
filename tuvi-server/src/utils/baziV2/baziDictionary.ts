@@ -6,6 +6,7 @@
 export type Element = "Mộc" | "Hỏa" | "Thổ" | "Kim" | "Thủy";
 export type HiddenRole = "Bản" | "Trung" | "Dư";
 export type TenGod =
+  | "Nhật Chủ"
   | "Tỷ Kiên"
   | "Kiếp Tài"
   | "Thực Thần"
@@ -231,23 +232,28 @@ export const LUC_XUNG: Array<[number, number]> = [
   [6, 12],
 ];
 
+/** Lục Hại — exact 6 pairs (Mão-Ngọ is NEVER xuyên). */
 export const TUONG_XUYEN: Array<[number, number]> = [
-  [3, 6],
-  [4, 7],
-  [5, 8],
-  [6, 9],
-  [7, 10],
-  [8, 11],
+  [1, 8], // Tý-Mùi
+  [2, 7], // Sửu-Ngọ
+  [3, 6], // Dần-Tỵ
+  [4, 5], // Mão-Thìn
+  [9, 12], // Thân-Hợi
+  [10, 11], // Dậu-Tuất
 ];
 
+/** Lục Phá — exact 6 pairs (Mão-Ngọ is phá only). */
 export const TUONG_PHA: Array<[number, number]> = [
-  [1, 10],
-  [2, 5],
-  [3, 12],
-  [4, 7],
-  [6, 9],
-  [8, 11],
+  [1, 10], // Tý-Dậu
+  [4, 7], // Mão-Ngọ
+  [5, 2], // Thìn-Sửu
+  [11, 8], // Tuất-Mùi
+  [3, 12], // Dần-Hợi
+  [6, 9], // Tỵ-Thân
 ];
+
+/** Vault branches used in Lục Hợp đóng khố labels. */
+export const VAULT_CHI = new Set([2, 5, 8, 11]); // Sửu, Thìn, Mùi, Tuất
 
 export const NHI_HINH: [number, number] = [1, 4];
 export const TU_HINH = new Set([5, 7, 10, 12]);

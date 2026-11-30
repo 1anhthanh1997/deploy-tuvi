@@ -24,6 +24,7 @@ import {
   TAM_HINH,
   CARDINAL_CHI,
   KHO_LUC_HOP,
+  VAULT_CHI,
   FIRE_HOT_TOKENS,
   WATER_WET_TOKENS,
   Element,
@@ -403,7 +404,7 @@ function buildPillarFixed(
     label,
     can,
     chi,
-    canTenGod: key === "P3" ? ("Tỷ Kiên" as TenGod) : tenGodOf(dmCan, can),
+    canTenGod: key === "P3" ? ("Nhật Chủ" as TenGod) : tenGodOf(dmCan, can),
     chiTenGod: tenGodOfBranch(dmCan, chi),
     root,
     vaultTag: VAULT_TAG[chi],
@@ -724,9 +725,12 @@ export function scanInteractions(
           if (fullTamHinhVoAn && ([3, 6, 9].includes(a.chi) || [3, 6, 9].includes(b.chi))) {
             verdict = "[Tam Hình Vô Ân lấn át Lục Hợp]";
           } else if (KHO_LUC_HOP.has(sortedPairKey(a.chi, b.chi))) {
-            const kho =
-              VAULT_TAG[a.chi] || VAULT_TAG[b.chi] || "Khố";
-            verdict = `[HỢP_ĐÓNG_KHỐ_${kho}_BẤT_HÓA]`;
+            const khoChi = VAULT_CHI.has(a.chi)
+              ? a.chi
+              : VAULT_CHI.has(b.chi)
+                ? b.chi
+                : a.chi;
+            verdict = `[HỢP_ĐÓNG_KHỐ_${chiName(khoChi).toLocaleUpperCase("vi-VN")}_BẤT_HÓA]`;
           } else if (
             monthChi !== undefined &&
             CHI_ELEMENT[monthChi] === el &&
@@ -821,7 +825,8 @@ function summarizeDecadeImpact(
     { key: "ĐV", can: decade.can, chi: decade.chi, dynamic: true },
   ];
   const { stems, branches } = scanInteractions(mixed, { dynamicOnly: true });
-  const parts = [...stems, ...branches].slice(0, 2).map((x) => x.text);
+  // III.1 must keep ALL stem + branch hits (no truncation) so Lục Xung / Tam Hợp stay visible.
+  const parts = [...stems, ...branches].map((x) => x.text);
   return parts.length ? parts.join("; ") : "không xung hợp nổi bật";
 }
 
@@ -990,7 +995,11 @@ export function computeChartV2(
     boTruGio
   );
 
-  const support = countSupport(dmCan, natalStemsBase, natalBranchesBase);
+  // Nền tải: count Ấn/Tỷ only on P1/P2/P4 stems — NEVER count P3_Can as Tỷ Kiên.
+  const supportStems = boTruGio
+    ? [canNam, canThang]
+    : [canNam, canThang, canGio as number];
+  const support = countSupport(dmCan, supportStems, natalBranchesBase);
   const nenTai =
     support >= 2 ? "ĐÃ_ĐỦ_NỀN_TẢI_TÀI" : "NỀN_TẢI_MỎNG";
 
