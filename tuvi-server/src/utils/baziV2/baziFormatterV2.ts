@@ -4,6 +4,7 @@
 
 import {
   CAN_ELEMENT,
+  HIDDEN_STEMS,
   canName,
   chiName,
   tenGodOf,
@@ -190,12 +191,17 @@ function renderDynamicSlice(
   const emit = (code: string, title: string, p?: PillarInfo) => {
     if (!p) return;
     const dan = p.danThau ? " [DẫnThấu_TàngCan_Gốc]" : "";
+    const tang = HIDDEN_STEMS[p.chi]
+      .map(
+        (h) =>
+          `${canName(h.can)}(${h.role}:${tenGodOf(chart.p3.can, h.can)})`
+      )
+      .join(", ");
     lines.push(
-      `    • ${code}. ${title}: ${canName(p.can)} ${chiName(
-        p.chi
-      )} | Can: ${canName(p.can)}=${p.canTenGod} | Chi: ${chiName(
-        p.chi
-      )}=${p.chiTenGod}${dan}`
+      `    • ${code}. ${title}: ${canName(p.can)} ${chiName(p.chi)}` +
+        ` | Can: ${canName(p.can)}=${p.canTenGod}${dan}` +
+        ` | Chi: ${chiName(p.chi)}=${p.chiTenGod} [Tàng: ${tang}]` +
+        ` | Nội trụ: ${p.noiTru}`
     );
   };
 
@@ -205,14 +211,15 @@ function renderDynamicSlice(
   emit("3.4", "Trụ Nhật Vận", slice.nhatVan);
   emit("3.5", "Trụ Thời Vận", slice.thoiVan);
 
+  // Keep dynamic interaction lines compact for batch token savings; III.1 stays untruncated.
   const stemTxt =
     slice.stemInteractions
-      .slice(0, 6)
+      .slice(0, 8)
       .map((x) => x.text)
       .join("; ") || "không";
   const branchTxt =
     slice.branchInteractions
-      .slice(0, 6)
+      .slice(0, 8)
       .map((x) => x.text)
       .join("; ") || "không";
   lines.push(`    + Tương tác Can động: ${stemTxt}`);

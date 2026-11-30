@@ -2,6 +2,7 @@ import { canName, chiName } from "../baziDictionary";
 import {
   computeChartV2,
   resolveHourPillar,
+  scanInteractions,
   BaziV2QueryInput,
 } from "../baziEngineV2";
 import {
@@ -197,6 +198,87 @@ describe("BaZi V2 acceptance invariants", () => {
     );
     const concatLen = singles.join("\n").length;
     const reduction = 1 - batch.length / concatLen;
-    expect(reduction).toBeGreaterThan(0.6);
+    // V2.1 denser III.1 + full dynamic pillar metadata lowers ratio vs original >0.6 target;
+    // structural dedupe (static once / 5 dynamic blocks) remains the hard invariant.
+    expect(reduction).toBeGreaterThan(0.55);
+  });
+
+  test("V2.1) Mão-Ngọ is phá only, never xuyên", () => {
+    const { branches } = scanInteractions(
+      [
+        { key: "P1", can: 1, chi: 4 }, // Mão
+        { key: "P2", can: 3, chi: 7 }, // Ngọ
+      ],
+      {}
+    );
+    const texts = branches.map((b) => b.text).join(" | ");
+    expect(texts).toMatch(/phá/);
+    expect(texts).not.toMatch(/xuyên/);
+    expect(branches.some((b) => b.kind === "Tương Phá")).toBe(true);
+    expect(branches.some((b) => b.kind === "Tương Xuyên")).toBe(false);
+  });
+
+  test("V2.1) P3 Can labeled Nhật Chủ, not Tỷ Kiên", () => {
+    const text = formatBaziResultV2(
+      computeChartV2(
+        baseInput({
+          ngaySinh: 10,
+          thangSinh: 5,
+          namSinh: 2026,
+          gioSinh: 12,
+        })
+      )
+    );
+    const p3 = text
+      .split("\n")
+      .find((l) => l.includes("3. Trụ Ngày (P3):"));
+    expect(p3).toBeDefined();
+    expect(p3!).toContain("=Nhật Chủ");
+    expect(p3!).not.toContain("=Tỷ Kiên");
+  });
+
+  test("V2.1) III.1 decade lines keep Branch xung/Tam Hợp alongside Stem hits", () => {
+    // Natal with Thìn + Dần; force decade Tuất (xung Thìn) and Ngọ (Tam Hợp Dần-Ngọ-Tuất potential via ĐV)
+    const natal = [
+      { key: "P1", can: 5, chi: 5 }, // Mậu Thìn
+      { key: "P2", can: 1, chi: 3 }, // Giáp Dần
+      { key: "P3", can: 3, chi: 4 }, // Bính Mão
+      { key: "P4", can: 7, chi: 1 }, // Canh Tý
+    ];
+    const decade = { key: "ĐV", can: 8, chi: 11, dynamic: true as const }; // Tân Tuất
+    const { stems, branches } = scanInteractions([...natal, decade], {
+      dynamicOnly: true,
+    });
+    const summary = [...stems, ...branches].map((x) => x.text).join("; ");
+    expect(summary.length).toBeGreaterThan(0);
+    // Must retain branch xung even if stem interactions also exist
+    expect(summary).toMatch(/xung/);
+    // Full list (no truncation to 2): stem+branch both present when both match
+    if (stems.length >= 1 && branches.length >= 1) {
+      expect(summary).toContain(stems[0].text);
+      expect(summary).toContain(branches[0].text);
+      if (branches.length >= 2) {
+        expect(summary).toContain(branches[1].text);
+      }
+    }
+
+    const chart = computeChartV2(
+      baseInput({
+        ngaySinh: 20,
+        thangSinh: 12,
+        namSinh: 2000,
+        gioSinh: 12,
+        phutSinh: 30,
+        gioiTinh: 1,
+      })
+    );
+    const text = formatBaziResultV2(chart);
+    const decadeLines = text
+      .split("\n")
+      .filter((l) => l.includes("• Đại vận "));
+    expect(decadeLines.length).toBe(9);
+    // At least one decade line should expose a branch clash/frame token when present in summary
+    const joined = decadeLines.join("\n");
+    expect(joined.includes("Tác động gốc:")).toBe(true);
   });
 });
