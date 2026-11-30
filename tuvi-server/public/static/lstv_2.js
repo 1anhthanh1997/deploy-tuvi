@@ -6416,7 +6416,7 @@ Inner Strength comes from the Hour Pillar ${getNapAm(
       success: function (thienBandiaBan) {
         lapBatTu(thienBandiaBan);
 
-        // Luận giải lấy từ GET_BAZI_RESULT
+        // Luận giải lấy từ BaZi Engine V2
         let resultData = formData;
         if (formData.includes("boTruGio=on")) {
           resultData = formData
@@ -6427,7 +6427,7 @@ Inner Strength comes from the Hour Pillar ${getNapAm(
             .join("&");
         }
         $.ajax({
-          url: "/api/get-bazi-result",
+          url: "/api/get-bazi-result-v2",
           type: "GET",
           dataType: "json",
           data: resultData,
@@ -6443,8 +6443,8 @@ Inner Strength comes from the Hour Pillar ${getNapAm(
             $("#batTuTemplate").html(html);
           },
           error: function () {
-            console.log("get-bazi-result error");
-            $("#batTuTemplate").html("Không lấy được luận giải từ API.");
+            console.log("get-bazi-result-v2 error");
+            $("#batTuTemplate").html("Không lấy được luận giải từ API V2.");
           },
         });
       },

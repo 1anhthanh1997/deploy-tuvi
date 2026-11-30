@@ -866,9 +866,8 @@ export function computeChartV2(
   raw: BaziV2QueryInput,
   slices?: DynamicSliceInput[]
 ): BaziChartV2 {
-  if (!raw.hoTen || typeof raw.hoTen !== "string") {
-    throw new Error("hoTen is required");
-  }
+  // Allow empty hoTen (UI often submits blank); never invent a personal fallback name.
+  const hoTen = typeof raw.hoTen === "string" ? raw.hoTen : "";
   if (
     raw.ngaySinh == null ||
     raw.thangSinh == null ||
@@ -1273,7 +1272,7 @@ export function computeChartV2(
   const dynamicSlices = effectiveSlices.map(buildSlice);
 
   return {
-    input: { ...raw, timeZone, phutSinh },
+    input: { ...raw, hoTen, timeZone, phutSinh },
     solarD,
     solarM,
     solarY,

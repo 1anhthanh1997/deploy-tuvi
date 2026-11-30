@@ -6381,7 +6381,17 @@ Inner Strength comes from the Hour Pillar ${getNapAm(
     $("#phanTramNangLuongTho").text(
       nguHanhScore.find((item) => item.id === 5).percent,
     );
-    $("#batTuTemplate").html(getBatTuTemplate(bazi).replace(/\n/g, "<br>"));
+  }
+
+  function renderBaziV2Text(text) {
+    const html = (text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/^ +/gm, (spaces) => "&nbsp;".repeat(spaces.length))
+      .replace(/\t/g, "&nbsp;&nbsp;&nbsp;&nbsp;")
+      .replace(/\n/g, "<br>");
+    $("#batTuTemplate").html(html);
   }
 
   $("#luunien").click(function () {
@@ -6398,6 +6408,7 @@ Inner Strength comes from the Hour Pillar ${getNapAm(
   $("input#laplaso").click(function () {
     $("#laso").removeClass("anlaso");
     $("#urlLaso").val("");
+    const formData = $("form#lstv").serialize();
     $.ajax({
       url: "/api/get-bazi",
       type: "GET",
@@ -6405,9 +6416,36 @@ Inner Strength comes from the Hour Pillar ${getNapAm(
       headers: {
         "X-Logged-In": localStorage.getItem("isLoggedIn") || "false",
       },
-      data: $("form#lstv").serialize(),
+      data: formData,
       success: function (thienBandiaBan) {
         lapBatTu(thienBandiaBan);
+
+        // Luận giải lấy từ BaZi Engine V2
+        let resultData = formData;
+        if (formData.includes("boTruGio=on")) {
+          resultData = formData
+            .split("&")
+            .filter(function (pair) {
+              return pair.split("=")[0] !== "giosinh";
+            })
+            .join("&");
+        }
+        $.ajax({
+          url: "/api/get-bazi-result-v2",
+          type: "GET",
+          dataType: "json",
+          headers: {
+            "X-Logged-In": localStorage.getItem("isLoggedIn") || "false",
+          },
+          data: resultData,
+          success: function (result) {
+            renderBaziV2Text(result.baziResult || "");
+          },
+          error: function () {
+            console.log("get-bazi-result-v2 error");
+            $("#batTuTemplate").html("Không lấy được luận giải từ API V2.");
+          },
+        });
       },
       error: function (thienBandiaBan) {
         console.log("AJAX error callback called");
