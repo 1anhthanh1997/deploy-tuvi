@@ -14,6 +14,24 @@ const diaBan = require("./helper/diaBan");
 const { getNextDay } = require("./helper/amDuong");
 const { getBaziData } = require("./helper/batTu");
 
+// Load BaZi V2 from sibling tuvi-server (TypeScript via ts-node)
+const tuviServerRoot = path.join(__dirname, "../tuvi-server");
+const tsNodePath = path.join(tuviServerRoot, "node_modules/ts-node");
+require(tsNodePath).register({
+  transpileOnly: true,
+  project: path.join(tuviServerRoot, "tsconfig.json"),
+});
+const {
+  computeChartV2,
+  parseOptionalInt,
+  parseBoTruGio,
+  normalizeGioiTinh,
+} = require(path.join(tuviServerRoot, "src/utils/baziV2/baziEngineV2"));
+const { formatBaziResultV2 } = require(path.join(
+  tuviServerRoot,
+  "src/utils/baziV2/baziFormatterV2"
+));
+
 // Simple authentication middleware for API endpoints
 const requireAuthAPI = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -172,6 +190,60 @@ app.get("/api/get-bazi", requireAuthAPI, (req, res) => {
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
+
+app.get("/api/get-bazi-result-v2", requireAuthAPI, (req, res) => {
+  try {
+    const ngaySinh = parseOptionalInt(req.query.ngaysinh);
+    const thangSinh = parseOptionalInt(req.query.thangsinh);
+    const namSinh = parseOptionalInt(req.query.namsinh);
+    if (
+      ngaySinh === undefined ||
+      thangSinh === undefined ||
+      namSinh === undefined
+    ) {
+      return res
+        .status(400)
+        .json({ error: "ngaysinh, thangsinh, namsinh are required" });
+    }
+
+    const gioSinh = parseOptionalInt(req.query.giosinh);
+    const phutSinh = parseOptionalInt(req.query.phutsinh);
+    const boTruGio = parseBoTruGio(
+      req.query.botrugio ?? req.query.boTruGio,
+      gioSinh
+    );
+    const gioiTinhRaw = req.query.gioitinh;
+    const gioiTinh =
+      gioiTinhRaw === undefined || gioiTinhRaw === ""
+        ? 1
+        : normalizeGioiTinh(gioiTinhRaw);
+
+    const chart = computeChartV2({
+      hoTen: String(req.query.hoten ?? ""),
+      ngaySinh,
+      thangSinh,
+      namSinh,
+      gioSinh,
+      phutSinh,
+      gioiTinh,
+      duongLich: req.query.amlich === "on" ? false : true,
+      boTruGio,
+      timeZone: parseOptionalInt(req.query.muigio) ?? 7,
+      namXemDaiVan: parseOptionalInt(req.query.namxemdaivan),
+      namXemTieuVan: parseOptionalInt(req.query.namxemtieuvan),
+      thangLuuNguyet: parseOptionalInt(req.query.thangluunguyet),
+      ngayLuuNhat: parseOptionalInt(req.query.ngayluunhat),
+      gioThoiVan: parseOptionalInt(req.query.giothoivan),
+      onlyDecade: req.query.onlyDecade === "on",
+    });
+
+    res.json({ baziResult: formatBaziResultV2(chart) });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+});
+
 // Login page - always show login first
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "login.html"));

@@ -264,7 +264,10 @@ export function formatBaziBatchV2(body: BatchBaziRequestBody): string {
 }
 
 function validateProfile(profile: BatchProfileInput): void {
-  if (!profile.hoTen) throw new Error("hoTen is required");
+  // Empty hoTen is allowed; do not invent a personal fallback name.
+  if (profile.hoTen != null && typeof profile.hoTen !== "string") {
+    throw new Error("hoTen must be a string when provided");
+  }
   if (
     profile.ngaySinh == null ||
     profile.thangSinh == null ||
