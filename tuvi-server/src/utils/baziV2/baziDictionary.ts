@@ -169,7 +169,8 @@ export function tenGodOfBranch(dmCan: number, chi: number): TenGod {
 
 export type NoiTruLabel =
   | "ĐồngKhí"
-  | "TươngSinh"
+  | "TươngSinh(Chi sinh Can)"
+  | "TiếtKhí(Can sinh Chi)"
   | "CáiĐầu(Can khắc Chi)"
   | "TiệtCước(Chi khắc Can)";
 
@@ -177,7 +178,8 @@ export function noiTruRelation(can: number, chi: number): NoiTruLabel {
   const canEl = CAN_ELEMENT[can];
   const chiEl = CHI_ELEMENT[chi];
   if (canEl === chiEl) return "ĐồngKhí";
-  if (births(canEl, chiEl) || births(chiEl, canEl)) return "TươngSinh";
+  if (births(chiEl, canEl)) return "TươngSinh(Chi sinh Can)";
+  if (births(canEl, chiEl)) return "TiếtKhí(Can sinh Chi)";
   if (controls(canEl, chiEl)) return "CáiĐầu(Can khắc Chi)";
   return "TiệtCước(Chi khắc Can)";
 }
@@ -217,12 +219,6 @@ export const LUC_HOP: Array<[number, number, Element]> = [
   [7, 8, "Thổ"],
 ];
 
-export const AM_HOP: Array<[number, number]> = [
-  [4, 9],
-  [3, 2],
-  [7, 12],
-];
-
 export const LUC_XUNG: Array<[number, number]> = [
   [1, 7],
   [2, 8],
@@ -232,8 +228,8 @@ export const LUC_XUNG: Array<[number, number]> = [
   [6, 12],
 ];
 
-/** Lục Hại — exact 6 pairs (Mão-Ngọ is NEVER xuyên). */
-export const TUONG_XUYEN: Array<[number, number]> = [
+/** Classical Lục Hại — exact 6 pairs (Mão-Ngọ is NEVER hại; it is phá only). */
+export const TUONG_HAI: Array<[number, number]> = [
   [1, 8], // Tý-Mùi
   [2, 7], // Sửu-Ngọ
   [3, 6], // Dần-Tỵ
@@ -251,9 +247,6 @@ export const TUONG_PHA: Array<[number, number]> = [
   [3, 12], // Dần-Hợi
   [6, 9], // Tỵ-Thân
 ];
-
-/** Vault branches used in Lục Hợp đóng khố labels. */
-export const VAULT_CHI = new Set([2, 5, 8, 11]); // Sửu, Thìn, Mùi, Tuất
 
 export const NHI_HINH: [number, number] = [1, 4];
 export const TU_HINH = new Set([5, 7, 10, 12]);
@@ -281,17 +274,6 @@ export const TAM_HINH: Array<{
 ];
 
 export const CARDINAL_CHI = new Set([1, 4, 7, 10]); // Tý Mão Ngọ Dậu
-
-export const KHO_LUC_HOP = new Set([
-  "1-2",
-  "2-1",
-  "4-11",
-  "11-4",
-  "5-10",
-  "10-5",
-  "7-8",
-  "8-7",
-]);
 
 export function pairKey(a: number, b: number): string {
   return `${a}-${b}`;

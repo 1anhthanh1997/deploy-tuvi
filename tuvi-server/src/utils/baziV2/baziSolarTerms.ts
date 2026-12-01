@@ -114,7 +114,7 @@ export function ymdFromJdUtc(
   jdUtc: number,
   timeZone: number
 ): { year: number; month: number; day: number; hour: number; minute: number } {
-  const jdLocal = jdUtc + timeZone / 24;
+  const jdLocal = jdUtc + timeZone / 24 + 0.5 / 1440;
   const Z = Math.floor(jdLocal + 0.5);
   const F = jdLocal + 0.5 - Z;
   let A = Z;
@@ -131,13 +131,9 @@ export function ymdFromJdUtc(
   const year = month > 2 ? C - 4716 : C - 4715;
   const dayInt = Math.floor(day);
   const frac = day - dayInt;
-  const hourFloat = frac * 24;
-  const hour = Math.floor(hourFloat);
-  let minute = Math.round((hourFloat - hour) * 60);
-  let outHour = hour;
-  if (minute === 60) {
-    minute = 59;
-  }
+  const totalMinutes = Math.floor(frac * 1440);
+  const outHour = Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
   return { year, month, day: dayInt, hour: outHour, minute };
 }
 

@@ -201,7 +201,7 @@ function renderDynamicSlice(
       `    • ${code}. ${title}: ${canName(p.can)} ${chiName(p.chi)}` +
         ` | Can: ${canName(p.can)}=${p.canTenGod}${dan}` +
         ` | Chi: ${chiName(p.chi)}=${p.chiTenGod} [Tàng: ${tang}]` +
-        ` | Nội trụ: ${p.noiTru}`
+        ` | Nội trụ: ${p.noiTru}${p.hourGateLabel ? ` | ${p.hourGateLabel}` : ""}`
     );
   };
 
@@ -211,15 +211,13 @@ function renderDynamicSlice(
   emit("3.4", "Trụ Nhật Vận", slice.nhatVan);
   emit("3.5", "Trụ Thời Vận", slice.thoiVan);
 
-  // Keep dynamic interaction lines compact for batch token savings; III.1 stays untruncated.
+  // Emit ALL dynamic interactions (no truncation).
   const stemTxt =
     slice.stemInteractions
-      .slice(0, 8)
       .map((x) => x.text)
       .join("; ") || "không";
   const branchTxt =
     slice.branchInteractions
-      .slice(0, 8)
       .map((x) => x.text)
       .join("; ") || "không";
   lines.push(`    + Tương tác Can động: ${stemTxt}`);

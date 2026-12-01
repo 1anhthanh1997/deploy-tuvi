@@ -13,9 +13,8 @@ import {
   THIEN_CAN_XUNG,
   THIEN_CAN_KHAC,
   LUC_HOP,
-  AM_HOP,
   LUC_XUNG,
-  TUONG_XUYEN,
+  TUONG_HAI,
   TUONG_PHA,
   NHI_HINH,
   TU_HINH,
@@ -23,8 +22,6 @@ import {
   TAM_HOP,
   TAM_HINH,
   CARDINAL_CHI,
-  KHO_LUC_HOP,
-  VAULT_CHI,
   FIRE_HOT_TOKENS,
   WATER_WET_TOKENS,
   Element,
@@ -320,7 +317,7 @@ function isScorchedEarthMetal(
     if (FIRE_HOT_TOKENS.has(`chi:${ch}`)) fireHot++;
     if (WATER_WET_TOKENS.has(`chi:${ch}`)) waterWet++;
   }
-  return fireFrame || (fireHot >= 4 && waterWet === 0);
+  return (fireFrame || fireHot >= 4) && waterWet === 0;
 }
 
 export function analyzeStemRoots(
@@ -339,7 +336,7 @@ export function analyzeStemRoots(
     for (const h of HIDDEN_STEMS[chi]) {
       if (CAN_ELEMENT[h.can] !== el) continue;
       if (scorched && (chi === 6 || chi === 11)) {
-        warnings.push("[Tuất/Tỵ:TáoNhiệtBấtTrợKim]");
+        warnings.push(`[${chiName(chi)}-${pillarKeys[idx]}:TáoNhiệtBấtTrợKim]`);
         continue;
       }
       roots.push({ chi, key: pillarKeys[idx], role: h.role });
@@ -506,7 +503,7 @@ export function evaluateDayMasterHopHoa(
     return stemRoots[idx]?.rootCount >= 1;
   });
   if (!(dmRoot.banTrungCount === 0 && !adjSealRooted)) {
-    return "HỢP_TRÓI_BẤT_HÓA";
+    return "HỢP_BÁN_BẤT_HÓA";
   }
 
   // Gate 3 — month command
@@ -521,16 +518,18 @@ export function evaluateDayMasterHopHoa(
     (c) => CAN_ELEMENT[c] === transformed
   );
   if (!(monthMatches || (monthBirths && stemExposesTransformed))) {
-    return "HỢP_TRÓI_BẤT_HÓA";
+    return "HỢP_BÁN_BẤT_HÓA";
   }
 
   // Gate 4 — month unbroken by lục xung
   const lucXung = collectNatalLucXung(branches);
   if (lucXung.has(monthChi)) {
     const earthEarth =
-      transformed === "Thổ" &&
-      [...lucXung].some((b) => CHI_ELEMENT[b] === "Thổ");
-    if (!earthEarth) return "HỢP_TRÓI_BẤT_HÓA";
+      transformed === "Thổ" && CHI_ELEMENT[monthChi] === "Thổ";
+    if (!earthEarth) return "HỢP_BÁN_BẤT_HÓA";
+  }
+  if (stems.length < 4) {
+    return `NGHI_HÓA_KHÍ_${transformed.toUpperCase()}_(KHUYẾT_GIỜ_SINH)`;
   }
 
   if (dmRoot.hasDuOnly || dmRoot.rootCount > 0) {
@@ -555,9 +554,19 @@ function hasAll(set: Set<number>, arr: number[]): boolean {
   return arr.every((x) => set.has(x));
 }
 
-function countIn(set: Set<number>, arr: number[]): number {
-  return arr.filter((x) => set.has(x)).length;
-}
+const BRANCH_KIND_PRIORITY: Record<string, number> = {
+  "Tam Hội": 1,
+  "Tam Hợp": 2,
+  "Lục Xung": 3,
+  "Tam Hình": 4,
+  "Nhị Hình": 5,
+  "Tự Hình": 6,
+  "Lục Hợp": 7,
+  "Bán hợp": 8,
+  "Củng hợp": 9,
+  "Tương Hại": 10,
+  "Tương Phá": 11,
+};
 
 export function scanInteractions(
   pillars: ScanPillar[],
@@ -565,17 +574,23 @@ export function scanInteractions(
     dynamicOnly?: boolean;
     monthChi?: number;
     natalStems?: number[];
+    dmHopHoaVerdict?: string;
   } = {}
 ): { stems: InteractionHit[]; branches: InteractionHit[] } {
   const stems: InteractionHit[] = [];
   const branches: InteractionHit[] = [];
-  const { dynamicOnly = false, monthChi, natalStems = [] } = options;
+  const {
+    dynamicOnly = false,
+    monthChi,
+    natalStems = [],
+    dmHopHoaVerdict,
+  } = options;
 
   const usable = pillars;
   const involvesDynamic = (keys: string[]) =>
     !dynamicOnly || keys.some((k) => usable.find((p) => p.key === k)?.dynamic);
 
-  // Stem Ngũ Hợp
+  // Stem Ngũ Hợp / Xung / Khắc
   for (let i = 0; i < usable.length; i++) {
     for (let j = i + 1; j < usable.length; j++) {
       const a = usable[i];
@@ -592,26 +607,31 @@ export function scanInteractions(
           const conflict =
             allCans.filter((c) => c === a.can).length >= 2 ||
             allCans.filter((c) => c === b.can).length >= 2;
-          let verdict = `[HỢP_TRÓI_BẤT_HÓA]`;
-          if (conflict) verdict = `[TRANH_HỢP_BẤT_HÓA]`;
-          else if (
-            Math.abs(
-              usable.findIndex((p) => p.key === a.key) -
-                usable.findIndex((p) => p.key === b.key)
-            ) > 1 &&
-            !a.dynamic &&
-            !b.dynamic
+          const staticPair = !dynamicOnly && !a.dynamic && !b.dynamic;
+          let verdict: string;
+          if (
+            staticPair &&
+            (a.key === "P3" || b.key === "P3") &&
+            dmHopHoaVerdict
           ) {
+            verdict = `[${dmHopHoaVerdict}]`;
+          } else if (conflict) {
+            verdict = `[TRANH_HỢP_BẤT_HÓA]`;
+          } else if (!a.dynamic && !b.dynamic && Math.abs(i - j) > 1) {
             verdict = `[CÁCH_NGÔI_BẤT_HÓA]`;
           } else if (dynamicOnly || a.dynamic || b.dynamic) {
-            verdict = `[HỢP_ĐỘNG_TRÓI/DẪN_KHÍ]`;
+            verdict = `[HỢP_ĐỘNG_BÁN/DẪN_KHÍ]`;
           } else {
             const exposed = natalStems.some((c) => CAN_ELEMENT[c] === el);
-            const monthOk = monthChi !== undefined && CHI_ELEMENT[monthChi] === el;
+            const monthSupports =
+              monthChi !== undefined &&
+              (CHI_ELEMENT[monthChi] === el ||
+                (births(CHI_ELEMENT[monthChi], el) &&
+                  !(el === "Kim" && (monthChi === 8 || monthChi === 11))));
             verdict =
-              monthOk && exposed
+              monthSupports && exposed
                 ? `[ĐỦ_KHÍ_TRỢ_HÓA_${el.toUpperCase()}]`
-                : `[HỢP_TRÓI_BẤT_HÓA]`;
+                : `[HỢP_BÁN_BẤT_HÓA]`;
           }
           stems.push({
             kind: "Ngũ Hợp",
@@ -662,12 +682,14 @@ export function scanInteractions(
     if (!involvesDynamic(keys)) return;
     branches.push({ kind, text, pillars: keys });
   };
+  const keysOf = (chis: number[]) =>
+    chis.flatMap((c) => chiToKeys.get(c) ?? []).join("/");
 
   for (const [a, b, c, el] of TAM_HOI) {
     if (hasAll(chiSet, [a, b, c])) {
       pushBranch(
         "Tam Hội",
-        `Tam Hội ${chiName(a)}-${chiName(b)}-${chiName(c)} (${el})`,
+        `Tam Hội ${chiName(a)}-${chiName(b)}-${chiName(c)} (${el}) (${keysOf([a, b, c])})`,
         [a, b, c]
       );
     }
@@ -676,22 +698,13 @@ export function scanInteractions(
     if (hasAll(chiSet, [a, b, c])) {
       pushBranch(
         "Tam Hợp",
-        `Tam Hợp ${chiName(a)}-${chiName(b)}-${chiName(c)} (${el})`,
+        `Tam Hợp ${chiName(a)}-${chiName(b)}-${chiName(c)} (${el}) (${keysOf([a, b, c])})`,
         [a, b, c]
-      );
-    } else if (countIn(chiSet, [a, b, c]) === 2) {
-      const present = [a, b, c].filter((x) => chiSet.has(x));
-      const hasCardinal = present.some((x) => CARDINAL_CHI.has(x));
-      pushBranch(
-        hasCardinal ? "Bán hợp" : "Củng hợp",
-        `${hasCardinal ? "Bán hợp" : "Củng hợp"} ${present
-          .map(chiName)
-          .join("-")} (${el})`,
-        present
       );
     }
   }
 
+  // Tam Hình — ONLY full 3-branch sets (no "Bán Tam Hình").
   for (const th of TAM_HINH) {
     const [a, b, c] = th.branches;
     if (hasAll(chiSet, [a, b, c])) {
@@ -699,13 +712,6 @@ export function scanInteractions(
         "Tam Hình",
         `${chiName(a)}-${chiName(b)}-${chiName(c)}: ${th.label}`,
         [a, b, c]
-      );
-    } else if (countIn(chiSet, [a, b, c]) === 2) {
-      const present = [a, b, c].filter((x) => chiSet.has(x));
-      pushBranch(
-        "Bán Tam Hình",
-        `Bán Tam Hình ${present.map(chiName).join("-")} (${th.label})`,
-        present
       );
     }
   }
@@ -719,24 +725,62 @@ export function scanInteractions(
       const keys = [a.key, b.key];
       if (!involvesDynamic(keys)) continue;
 
+      // Tự Hình (same self-punishing branch in two pillars)
+      if (a.chi === b.chi && TU_HINH.has(a.chi)) {
+        branches.push({
+          kind: "Tự Hình",
+          text: `Tự Hình ${chiName(a.chi)}-${chiName(b.chi)} (${a.key}/${b.key})`,
+          pillars: keys,
+        });
+      }
+
+      // Bán hợp / Củng hợp (2 of a Tam Hợp triad, only when triad incomplete)
+      if (a.chi !== b.chi) {
+        for (const [x, y, z, el] of TAM_HOP) {
+          const triad = [x, y, z];
+          if (hasAll(chiSet, triad)) continue;
+          if (!triad.includes(a.chi) || !triad.includes(b.chi)) continue;
+          const hasCardinal = CARDINAL_CHI.has(a.chi) || CARDINAL_CHI.has(b.chi);
+          const kind = hasCardinal ? "Bán hợp" : "Củng hợp";
+          branches.push({
+            kind,
+            text: `${kind} ${chiName(a.chi)}-${chiName(b.chi)} (${el}) (${a.key}/${b.key})`,
+            pillars: keys,
+          });
+        }
+      }
+
       for (const [x, y, el] of LUC_HOP) {
         if ((a.chi === x && b.chi === y) || (a.chi === y && b.chi === x)) {
-          let verdict = "[LỤC_HỢP_TRÓI_BẤT_HÓA]";
-          if (fullTamHinhVoAn && ([3, 6, 9].includes(a.chi) || [3, 6, 9].includes(b.chi))) {
+          const isTyThan =
+            (a.chi === 6 && b.chi === 9) || (a.chi === 9 && b.chi === 6);
+          const branchContended =
+            usable.filter((p) => p.chi === a.chi).length >= 2 ||
+            usable.filter((p) => p.chi === b.chi).length >= 2;
+          const isStaticPair = !dynamicOnly && !a.dynamic && !b.dynamic;
+          const isStaticSeparated = isStaticPair && Math.abs(i - j) > 1;
+          // Ngọ-Mùi (7-8) supports Hỏa or Thổ transformation when month & exposed stem match
+          const candidateElements: Element[] =
+            sortedPairKey(a.chi, b.chi) === "7-8" ? ["Hỏa", "Thổ"] : [el];
+          const matchedTransformEl =
+            isStaticPair && !isStaticSeparated && monthChi !== undefined
+              ? candidateElements.find(
+                  (cand) =>
+                    CHI_ELEMENT[monthChi] === cand &&
+                    natalStems.some((c) => CAN_ELEMENT[c] === cand)
+                )
+              : undefined;
+          let verdict: string;
+          if (fullTamHinhVoAn && isTyThan) {
             verdict = "[Tam Hình Vô Ân lấn át Lục Hợp]";
-          } else if (KHO_LUC_HOP.has(sortedPairKey(a.chi, b.chi))) {
-            const khoChi = VAULT_CHI.has(a.chi)
-              ? a.chi
-              : VAULT_CHI.has(b.chi)
-                ? b.chi
-                : a.chi;
-            verdict = `[HỢP_ĐÓNG_KHỐ_${chiName(khoChi).toLocaleUpperCase("vi-VN")}_BẤT_HÓA]`;
-          } else if (
-            monthChi !== undefined &&
-            CHI_ELEMENT[monthChi] === el &&
-            natalStems.some((c) => CAN_ELEMENT[c] === el)
-          ) {
-            verdict = `[HỢP_HÓA_${el.toUpperCase()}]`;
+          } else if (branchContended) {
+            verdict = "[TRANH_HỢP_BẤT_HÓA]";
+          } else if (isStaticSeparated) {
+            verdict = "[CÁCH_NGÔI_BẤT_HÓA]";
+          } else if (matchedTransformEl) {
+            verdict = `[HỢP_HÓA_${matchedTransformEl.toUpperCase()}]`;
+          } else {
+            verdict = "[LỤC_HỢP_BÁN_BẤT_HÓA]";
           }
           branches.push({
             kind: "Lục Hợp",
@@ -746,21 +790,11 @@ export function scanInteractions(
         }
       }
 
-      for (const [x, y] of AM_HOP) {
-        if ((a.chi === x && b.chi === y) || (a.chi === y && b.chi === x)) {
-          branches.push({
-            kind: "Ám Hợp",
-            text: `Ám Hợp ${chiName(a.chi)}-${chiName(b.chi)} (${a.key}/${b.key})`,
-            pillars: keys,
-          });
-        }
-      }
-
       for (const [x, y] of LUC_XUNG) {
         if ((a.chi === x && b.chi === y) || (a.chi === y && b.chi === x)) {
           let extra = "";
           const sk = sortedPairKey(a.chi, b.chi);
-          if (sk === "5-11" || sk === "2-8") extra = " [XUNG_MỞ_TỨ_KHỐ]";
+          if (sk === "5-11" || sk === "2-8") extra = " [XUNG_KHAI_MỘ_KHỐ]";
           branches.push({
             kind: "Lục Xung",
             text: `${chiName(a.chi)} xung ${chiName(b.chi)} (${a.key}/${b.key})${extra}`,
@@ -769,11 +803,11 @@ export function scanInteractions(
         }
       }
 
-      for (const [x, y] of TUONG_XUYEN) {
+      for (const [x, y] of TUONG_HAI) {
         if ((a.chi === x && b.chi === y) || (a.chi === y && b.chi === x)) {
           branches.push({
-            kind: "Tương Xuyên",
-            text: `${chiName(a.chi)} xuyên ${chiName(b.chi)} (${a.key}/${b.key})`,
+            kind: "Tương Hại",
+            text: `${chiName(a.chi)} hại ${chiName(b.chi)} (${a.key}/${b.key})`,
             pillars: keys,
           });
         }
@@ -802,16 +836,11 @@ export function scanInteractions(
     }
   }
 
-  for (const p of usable) {
-    if (TU_HINH.has(p.chi)) {
-      if (dynamicOnly && !p.dynamic) continue;
-      branches.push({
-        kind: "Tự Hình",
-        text: `Tự Hình ${chiName(p.chi)} (${p.key})`,
-        pillars: [p.key],
-      });
-    }
-  }
+  branches.sort(
+    (x, y) =>
+      (BRANCH_KIND_PRIORITY[x.kind] ?? 99) -
+      (BRANCH_KIND_PRIORITY[y.kind] ?? 99)
+  );
 
   return { stems, branches };
 }
@@ -852,7 +881,8 @@ function makeDynamicPillar(
   natalStems: number[],
   pillarKeys: string[],
   lucXung: Set<number>,
-  unexposed: Set<number>
+  unexposed: Set<number>,
+  hourGateLabel?: string
 ): PillarInfo {
   const root = analyzeStemRoots(can, natalBranches, natalStems, pillarKeys, lucXung);
   return buildPillarFixed(
@@ -862,9 +892,48 @@ function makeDynamicPillar(
     chi,
     dmCan,
     root,
-    undefined,
+    hourGateLabel,
     unexposed.has(can)
   );
+}
+
+/**
+ * Resolve the Đại Vận covering `targetYear`.
+ * - Before the first decade starts → undefined (never falls back to decade 1).
+ * - Beyond decade 9 → computed dynamically (same stepping rule).
+ */
+export function resolveDecadeForYear(
+  targetYear: number,
+  ctx: {
+    yearStartDecade: number;
+    decades: DecadePillar[];
+    canThang: number;
+    chiThang: number;
+    direction: number;
+    natal: ScanPillar[];
+    sysYear?: number;
+  }
+): DecadePillar | undefined {
+  const { yearStartDecade, decades, canThang, chiThang, direction } = ctx;
+  if (targetYear < yearStartDecade) return undefined;
+  const idx = Math.floor((targetYear - yearStartDecade) / 10) + 1;
+  if (idx <= 9) return decades[idx - 1];
+  const can = stepStem(canThang, direction * idx);
+  const chi = stepBranch(chiThang, direction * idx);
+  const yearStart = yearStartDecade + (idx - 1) * 10;
+  const yearEnd = yearStart + 9;
+  return {
+    index: idx,
+    can,
+    chi,
+    yearStart,
+    yearEnd,
+    isCurrent:
+      ctx.sysYear !== undefined &&
+      ctx.sysYear >= yearStart &&
+      ctx.sysYear <= yearEnd,
+    interactionsSummary: summarizeDecadeImpact({ can, chi }, ctx.natal),
+  };
 }
 
 export function computeChartV2(
@@ -1018,6 +1087,7 @@ export function computeChartV2(
   const staticIx = scanInteractions(natalScan, {
     monthChi: chiThang,
     natalStems: natalStemsBase,
+    dmHopHoaVerdict: hopHoaVerdict,
   });
 
   // Đại vận
@@ -1060,12 +1130,16 @@ export function computeChartV2(
     });
   }
 
-  let currentDecade: DecadePillar | undefined;
-  if (sysClock.year < yearStartDecade) {
-    currentDecade = undefined;
-  } else {
-    currentDecade = decades.find((d) => d.isCurrent) ?? decades[decades.length - 1];
-  }
+  const decadeCtx = {
+    yearStartDecade,
+    decades,
+    canThang,
+    chiThang,
+    direction,
+    natal: natalScan,
+    sysYear: sysClock.year,
+  };
+  const currentDecade = resolveDecadeForYear(sysClock.year, decadeCtx);
 
   const tieuVanList: AnnualPillar[] = [];
   if (currentDecade) {
@@ -1084,7 +1158,7 @@ export function computeChartV2(
 
   const buildSlice = (slice: DynamicSliceInput): DynamicSliceResult => {
     const namDV = slice.namXemDaiVan ?? slice.namXemTieuVan;
-    const namTV = slice.namXemTieuVan;
+    const namTV = raw.onlyDecade ? undefined : slice.namXemTieuVan;
     const parts: string[] = [];
     if (namDV) parts.push(`ĐV ${namDV}`);
     if (namTV) parts.push(`LN ${namTV}`);
@@ -1095,12 +1169,7 @@ export function computeChartV2(
 
     let daiVanPillar: PillarInfo | undefined;
     if (namDV !== undefined) {
-      const dec =
-        namDV < yearStartDecade
-          ? undefined
-          : decades.find(
-              (d) => namDV >= d.yearStart && namDV <= d.yearEnd
-            ) ?? decades[0];
+      const dec = resolveDecadeForYear(namDV, decadeCtx);
       if (dec) {
         daiVanPillar = makeDynamicPillar(
           "3.1",
@@ -1138,11 +1207,26 @@ export function computeChartV2(
           unexposed
         );
       } else {
-        const m = slice.thangLuuNguyet!;
-        const d = slice.ngayLuuNhat ?? 15;
+        let y = namTV;
+        let m = slice.thangLuuNguyet!;
+        let d = slice.ngayLuuNhat ?? 15;
+        if (
+          raw.duongLich === false &&
+          slice.ngayLuuNhat != null &&
+          slice.thangLuuNguyet != null
+        ) {
+          const sol = lunarToSolar(
+            slice.ngayLuuNhat,
+            slice.thangLuuNguyet,
+            namTV
+          );
+          y = sol.y;
+          m = sol.m;
+          d = sol.d;
+        }
         const h = slice.gioThoiVan ?? 12;
         const resolved = resolveSolarBaziYearMonth(
-          namTV,
+          y,
           m,
           d,
           h,
@@ -1175,7 +1259,7 @@ export function computeChartV2(
         );
 
         if (slice.ngayLuuNhat != null && slice.thangLuuNguyet != null) {
-          const jdn = jdFromDate(slice.ngayLuuNhat, slice.thangLuuNguyet, namTV);
+          const jdn = jdFromDate(d, m, y);
           const canN = ((jdn + 9) % 10) + 1;
           const chiN = ((jdn + 1) % 12) + 1;
           nhatVan = makeDynamicPillar(
@@ -1202,7 +1286,8 @@ export function computeChartV2(
               natalStemsBase,
               pillarKeys,
               lucXung,
-              unexposed
+              unexposed,
+              hp.label
             );
           }
         }
@@ -1265,16 +1350,26 @@ export function computeChartV2(
     };
   };
 
+  const isDecadeOnly = Boolean(
+    raw.onlyDecade ||
+      (raw.namXemDaiVan !== undefined && raw.namXemTieuVan === undefined)
+  );
   const effectiveSlices: DynamicSliceInput[] =
     slices && slices.length
       ? slices
       : [
           {
             namXemDaiVan: raw.namXemDaiVan ?? raw.namXemTieuVan ?? sysClock.year,
-            namXemTieuVan: raw.namXemTieuVan ?? sysClock.year,
-            thangLuuNguyet: raw.thangLuuNguyet,
-            ngayLuuNhat: raw.ngayLuuNhat,
-            gioThoiVan: raw.gioThoiVan,
+            namXemTieuVan: isDecadeOnly
+              ? undefined
+              : (raw.namXemTieuVan ?? sysClock.year),
+            ...(isDecadeOnly
+              ? {}
+              : {
+                  thangLuuNguyet: raw.thangLuuNguyet,
+                  ngayLuuNhat: raw.ngayLuuNhat,
+                  gioThoiVan: raw.gioThoiVan,
+                }),
           },
         ];
 
