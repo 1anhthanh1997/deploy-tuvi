@@ -377,7 +377,9 @@ describe("BaZi V2 Part III — orthodox algorithms", () => {
       expect(branches.some((b) => /Bán Tam Hình/.test(b.text))).toBe(false);
     }
     const full = scanInteractions(natalFromChis([3, 6, 9]), {});
-    expect(full.branches.filter((b) => b.kind === "Tam Hình")).toHaveLength(1);
+    const th = full.branches.filter((b) => b.kind === "Tam Hình");
+    expect(th).toHaveLength(1);
+    expect(th[0].text).toContain("(P1/P2/P3)");
   });
 
   test("Tam Hình Vô Ân [12,3,6,9]: Tỵ-Thân overridden, Hợi-Dần stays LỤC_HỢP_BÁN", () => {
@@ -559,6 +561,40 @@ describe("BaZi V2 Part III — orthodox algorithms", () => {
     const hop = stems.find((s) => s.kind === "Ngũ Hợp");
     expect(hop).toBeDefined();
     expect(hop!.text).toContain("[HỢP_BÁN_BẤT_HÓA]");
+  });
+
+  test("Ngũ Hợp: Section I verdict === Section II bracket for every static P3 pair", () => {
+    let checked = 0;
+    let p2p3 = 0;
+    const start = Date.UTC(2000, 0, 1);
+    for (let k = 0; k < 730 && p2p3 < 10; k++) {
+      const d = new Date(start + k * 86400000);
+      const chart = computeChartV2(
+        baseInput({
+          ngaySinh: d.getUTCDate(),
+          thangSinh: d.getUTCMonth() + 1,
+          namSinh: d.getUTCFullYear(),
+        })
+      );
+      const hops = chart.staticStemInteractions.filter(
+        (s) => s.kind === "Ngũ Hợp" && s.pillars.includes("P3")
+      );
+      if (!hops.length) continue;
+
+      const text = formatBaziResultV2(chart);
+      const lines = text.split("\n");
+      const sectionI = lines.find((l) => l.includes("Xét Nhật Chủ Hợp Hóa:"));
+      const sectionII = lines.find((l) => l.includes("1. Tương tác Thiên Can:"));
+      expect(sectionI).toContain(`Xét Nhật Chủ Hợp Hóa: ${chart.hopHoaVerdict}`);
+      for (const h of hops) {
+        expect(h.text).toContain(`[${chart.hopHoaVerdict}]`);
+        expect(sectionII).toContain(h.text);
+        checked++;
+        if (h.pillars.includes("P2")) p2p3++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(p2p3).toBeGreaterThan(0);
   });
 
   test("ymdFromJdUtc rounds to nearest minute and rolls over the day boundary", () => {
