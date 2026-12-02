@@ -710,7 +710,7 @@ export function scanInteractions(
     if (hasAll(chiSet, [a, b, c])) {
       pushBranch(
         "Tam Hình",
-        `${chiName(a)}-${chiName(b)}-${chiName(c)}: ${th.label}`,
+        `${chiName(a)}-${chiName(b)}-${chiName(c)}: ${th.label} (${keysOf([a, b, c])})`,
         [a, b, c]
       );
     }
