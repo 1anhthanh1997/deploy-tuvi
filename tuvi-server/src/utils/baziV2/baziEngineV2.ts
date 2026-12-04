@@ -48,25 +48,59 @@ import {
   SolarTermEntry,
 } from "./baziSolarTerms";
 
+type MaybeNum = number | string | null;
+
+/**
+ * Dynamic slice accepted from callers. Supports both:
+ * - native Layer 1 timeline shapes (`type` + year/month/day/hour/startYear/endYear)
+ * - legacy V2 keys (namXemDaiVan, namXemTieuVan, ...).
+ */
 export interface DynamicSliceInput {
+  // Native Layer 1 V5.0 timeline fields (optional)
+  type?: "decade" | "year" | "month" | "day" | "hour";
+  year?: MaybeNum;
+  month?: MaybeNum;
+  day?: MaybeNum;
+  hour?: MaybeNum;
+  startYear?: MaybeNum;
+  endYear?: MaybeNum;
+  // Existing V2 fields (optional)
+  onlyDecade?: boolean;
+  namXemDaiVan?: MaybeNum;
+  namXemTieuVan?: MaybeNum;
+  thangLuuNguyet?: MaybeNum;
+  ngayLuuNhat?: MaybeNum;
+  gioThoiVan?: MaybeNum;
+}
+
+export interface NormalizedDynamicSlice {
+  onlyDecade: boolean;
   namXemDaiVan?: number;
+  horizonEndYear?: number;
   namXemTieuVan?: number;
   thangLuuNguyet?: number;
   ngayLuuNhat?: number;
   gioThoiVan?: number;
+  /**
+   * True for native Layer 1 timelines (`type` provided): their month/day are
+   * Gregorian calendar values and are never reinterpreted as lunar dates.
+   */
+  solarCalendar?: boolean;
 }
 
 export interface BatchProfileInput {
-  hoTen: string;
-  ngaySinh: number;
-  thangSinh: number;
-  namSinh: number;
-  gioSinh?: number;
-  phutSinh?: number;
-  gioiTinh: "nam" | "nu" | 1 | -1;
+  hoTen?: string | null;
+  ngaySinh: number | string;
+  thangSinh: number | string;
+  namSinh: number | string;
+  /** null / undefined = unknown birth hour (never coerced to 0). */
+  gioSinh?: number | string | null;
+  phutSinh?: number | string | null;
+  gioiTinh: "nam" | "nu" | 1 | -1 | string | number;
   duongLich?: boolean;
-  boTruGio?: boolean;
-  timeZone?: number;
+  amLich?: boolean | string | null;
+  boTruGio?: boolean | string | null;
+  timeZone?: number | string | null;
   slices?: DynamicSliceInput[];
 }
 
@@ -145,8 +179,28 @@ export interface InteractionHit {
   pillars: string[];
 }
 
+export interface HorizonYearEntry {
+  year: number;
+  can: number;
+  chi: number;
+  canTenGod: TenGod;
+  chiTenGod: TenGod;
+  danThau: boolean;
+  /** Stem + branch hits involving the annual pillar (LN) only. */
+  hits: string[];
+}
+
+export interface HorizonDecadeGroup {
+  /** undefined → years before the first Major Luck Decade ("Trước Đại Vận 1"). */
+  dec?: DecadePillar;
+  subStart: number;
+  subEnd: number;
+  years: HorizonYearEntry[];
+}
+
 export interface DynamicSliceResult {
   label: string;
+  horizonScan?: HorizonDecadeGroup[];
   daiVan?: PillarInfo;
   tieuVan?: PillarInfo;
   nguyetVan?: PillarInfo;
@@ -207,13 +261,115 @@ export function parseBoTruGio(
 }
 
 export function normalizeGioiTinh(raw: unknown): number {
-  if (raw === 1 || raw === -1) return raw;
+  if (raw === 1) return 1;
+  if (raw === -1 || raw === 0) return -1;
   if (typeof raw === "string") {
-    const v = raw.toLowerCase();
-    if (v === "nam" || v === "1") return 1;
-    if (v === "nu" || v === "nữ" || v === "-1") return -1;
+    const v = raw.trim().toLowerCase();
+    if (v === "nam" || v === "male" || v === "m" || v === "1") return 1;
+    if (
+      v === "nu" ||
+      v === "nữ" ||
+      v === "female" ||
+      v === "f" ||
+      v === "-1" ||
+      v === "0"
+    ) {
+      return -1;
+    }
   }
-  throw new Error("gioiTinh is required (nam|nu|1|-1)");
+  throw new Error("gioiTinh is required (nam|nu|male|female|1|-1)");
+}
+
+/**
+ * Normalize a dynamic slice (native Layer 1 timeline OR legacy V2 keys).
+ * Uses parseOptionalInt everywhere — never `||` — so hour 0 (Tảo Tý) is preserved.
+ */
+export function normalizeDynamicSlice(
+  rawSlice: DynamicSliceInput
+): NormalizedDynamicSlice {
+  const s: DynamicSliceInput = rawSlice ?? {};
+  const type = s.type;
+  const native = type !== undefined && type !== null;
+
+  const startYearRaw =
+    parseOptionalInt(s.startYear) ?? parseOptionalInt(s.namXemDaiVan);
+  const yearRaw =
+    parseOptionalInt(s.year) ?? parseOptionalInt(s.namXemTieuVan);
+
+  if (
+    type === "decade" ||
+    s.onlyDecade === true ||
+    (startYearRaw !== undefined && yearRaw === undefined)
+  ) {
+    const yStart =
+      parseOptionalInt(s.startYear) ??
+      parseOptionalInt(s.namXemDaiVan) ??
+      parseOptionalInt(s.year);
+    const rawEnd = parseOptionalInt(s.endYear);
+    const yEnd =
+      rawEnd !== undefined && yStart !== undefined && rawEnd >= yStart
+        ? Math.min(rawEnd, yStart + 24)
+        : undefined;
+    return {
+      onlyDecade: true,
+      namXemDaiVan: yStart,
+      horizonEndYear: yEnd,
+      ...(native ? { solarCalendar: true } : {}),
+    };
+  }
+
+  if (type === "year") {
+    const y = parseOptionalInt(s.year) ?? parseOptionalInt(s.namXemTieuVan);
+    return {
+      onlyDecade: false,
+      namXemDaiVan: parseOptionalInt(s.namXemDaiVan) ?? y,
+      namXemTieuVan: y,
+      solarCalendar: true,
+    };
+  }
+
+  if (type === "month" || type === "day" || type === "hour") {
+    const y = parseOptionalInt(s.year) ?? parseOptionalInt(s.namXemTieuVan);
+    const out: NormalizedDynamicSlice = {
+      onlyDecade: false,
+      namXemDaiVan: parseOptionalInt(s.namXemDaiVan) ?? y,
+      namXemTieuVan: y,
+      thangLuuNguyet:
+        parseOptionalInt(s.month) ?? parseOptionalInt(s.thangLuuNguyet),
+      solarCalendar: true,
+    };
+    if (type === "day" || type === "hour") {
+      out.ngayLuuNhat =
+        parseOptionalInt(s.day) ?? parseOptionalInt(s.ngayLuuNhat);
+    }
+    if (type === "hour") {
+      out.gioThoiVan =
+        parseOptionalInt(s.hour) ?? parseOptionalInt(s.gioThoiVan);
+    }
+    return out;
+  }
+
+  // `type` omitted → legacy V2 keys.
+  return {
+    onlyDecade: false,
+    namXemDaiVan: parseOptionalInt(s.namXemDaiVan),
+    namXemTieuVan: parseOptionalInt(s.namXemTieuVan),
+    thangLuuNguyet: parseOptionalInt(s.thangLuuNguyet),
+    ngayLuuNhat: parseOptionalInt(s.ngayLuuNhat),
+    gioThoiVan: parseOptionalInt(s.gioThoiVan),
+  };
+}
+
+/** Explicit 2-hour shichen clock range for a dynamic hour slice (0 = Tảo Tý, 23 = Dạ Tý). */
+export function formatDynamicHourRange(rawHour: number): string {
+  if (rawHour === 0) return "00:00-00:59 (Tảo Tý)";
+  if (rawHour === 23) {
+    return "23:00-23:59 (Dạ Tý - giữ Trụ Ngày, đổi Can Giờ)";
+  }
+  const startH = Math.floor((rawHour + 1) / 2) * 2 - 1;
+  const endH = startH + 1;
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return `${p2(startH)}:00-${p2(endH)}:59`;
 }
 
 function lunarToSolar(
@@ -1156,15 +1312,79 @@ export function computeChartV2(
 
   const unexposed = unexposedNatalHidden(hiddenExposures);
 
-  const buildSlice = (slice: DynamicSliceInput): DynamicSliceResult => {
+  /** 10-to-20-year Multi-Decade & Annual Horizon Scan (decade slice with startYear..endYear). */
+  const buildHorizonSlice = (
+    yStart: number,
+    yEnd: number
+  ): DynamicSliceResult => {
+    const groups: HorizonDecadeGroup[] = [];
+    for (let y = yStart; y <= yEnd; y++) {
+      const dec = resolveDecadeForYear(y, decadeCtx);
+      const groupKey = dec ? dec.index : 0;
+      const last = groups[groups.length - 1];
+      let group: HorizonDecadeGroup;
+      if (last && (last.dec ? last.dec.index : 0) === groupKey) {
+        group = last;
+        group.subEnd = y;
+      } else {
+        group = { dec, subStart: y, subEnd: y, years: [] };
+        groups.push(group);
+      }
+
+      const mid = resolveSolarBaziYearMonth(y, 6, 15, 12, 30, timeZone);
+      const scan = scanInteractions(
+        [
+          ...natalScan,
+          ...(dec
+            ? [{ key: "ĐV", can: dec.can, chi: dec.chi, dynamic: true }]
+            : []),
+          { key: "LN", can: mid.canNam, chi: mid.chiNam, dynamic: true },
+        ],
+        { dynamicOnly: true, monthChi: chiThang, natalStems: natalStemsBase }
+      );
+      const hits = [...scan.stems, ...scan.branches]
+        .filter((h) => h.pillars.includes("LN"))
+        .map((h) => h.text);
+      group.years.push({
+        year: y,
+        can: mid.canNam,
+        chi: mid.chiNam,
+        canTenGod: tenGodOf(dmCan, mid.canNam),
+        chiTenGod: tenGodOfBranch(dmCan, mid.chiNam),
+        danThau: unexposed.has(mid.canNam),
+        hits,
+      });
+    }
+    return {
+      label: `Quét Vận Trình ${yStart} - ${yEnd}`,
+      horizonScan: groups,
+      stemInteractions: [],
+      branchInteractions: [],
+    };
+  };
+
+  const buildSlice = (rawSlice: DynamicSliceInput): DynamicSliceResult => {
+    const slice = normalizeDynamicSlice(rawSlice);
+    const isSliceDecadeOnly = Boolean(raw.onlyDecade || slice.onlyDecade);
+
+    if (
+      isSliceDecadeOnly &&
+      slice.namXemDaiVan !== undefined &&
+      slice.horizonEndYear !== undefined
+    ) {
+      return buildHorizonSlice(slice.namXemDaiVan, slice.horizonEndYear);
+    }
+
     const namDV = slice.namXemDaiVan ?? slice.namXemTieuVan;
-    const namTV = raw.onlyDecade ? undefined : slice.namXemTieuVan;
+    const namTV = isSliceDecadeOnly ? undefined : slice.namXemTieuVan;
     const parts: string[] = [];
     if (namDV) parts.push(`ĐV ${namDV}`);
     if (namTV) parts.push(`LN ${namTV}`);
     if (slice.thangLuuNguyet) parts.push(`Thg ${slice.thangLuuNguyet}`);
     if (slice.ngayLuuNhat) parts.push(`Ng ${slice.ngayLuuNhat}`);
-    if (slice.gioThoiVan !== undefined) parts.push(`Giờ ${slice.gioThoiVan}`);
+    if (slice.gioThoiVan !== undefined) {
+      parts.push(`Khung ${formatDynamicHourRange(slice.gioThoiVan)}`);
+    }
     const label = parts.join(" / ") || "Hiện tại";
 
     let daiVanPillar: PillarInfo | undefined;
@@ -1191,7 +1411,7 @@ export function computeChartV2(
     let nhatVan: PillarInfo | undefined;
     let thoiVan: PillarInfo | undefined;
 
-    if (!raw.onlyDecade && namTV !== undefined) {
+    if (!isSliceDecadeOnly && namTV !== undefined) {
       if (slice.thangLuuNguyet == null && slice.ngayLuuNhat == null) {
         const mid = resolveSolarBaziYearMonth(namTV, 6, 15, 12, 30, timeZone);
         tieuVan = makeDynamicPillar(
@@ -1212,6 +1432,7 @@ export function computeChartV2(
         let d = slice.ngayLuuNhat ?? 15;
         if (
           raw.duongLich === false &&
+          !slice.solarCalendar &&
           slice.ngayLuuNhat != null &&
           slice.thangLuuNguyet != null
         ) {
@@ -1287,7 +1508,7 @@ export function computeChartV2(
               pillarKeys,
               lucXung,
               unexposed,
-              hp.label
+              formatDynamicHourRange(slice.gioThoiVan)
             );
           }
         }
@@ -1411,24 +1632,36 @@ export function queryInputFromProfile(
   slice?: DynamicSliceInput
 ): BaziV2QueryInput {
   const gioiTinh = normalizeGioiTinh(profile.gioiTinh);
-  const gioSinh = profile.gioSinh;
-  const boTruGio =
-    profile.boTruGio === true || gioSinh === undefined;
+  const ngaySinh = parseOptionalInt(profile.ngaySinh);
+  const thangSinh = parseOptionalInt(profile.thangSinh);
+  const namSinh = parseOptionalInt(profile.namSinh);
+  if (ngaySinh === undefined || thangSinh === undefined || namSinh === undefined) {
+    throw new Error("ngaySinh, thangSinh, namSinh are required");
+  }
+  const gioSinh = parseOptionalInt(profile.gioSinh); // null -> undefined (never 0)
+  const phutSinh = parseOptionalInt(profile.phutSinh);
+  const boTruGio = parseBoTruGio(profile.boTruGio, gioSinh); // null -> MISSING_6_CHARS; 0 -> FULL_8_CHARS
+  const isLunar =
+    profile.amLich === true ||
+    (typeof profile.amLich === "string" &&
+      ["on", "true", "1"].includes(profile.amLich.toLowerCase()));
+  const duongLich = isLunar ? false : profile.duongLich !== false;
+  const ns = slice ? normalizeDynamicSlice(slice) : undefined;
   return {
-    hoTen: profile.hoTen,
-    ngaySinh: profile.ngaySinh,
-    thangSinh: profile.thangSinh,
-    namSinh: profile.namSinh,
+    hoTen: typeof profile.hoTen === "string" ? profile.hoTen : "",
+    ngaySinh,
+    thangSinh,
+    namSinh,
     gioSinh,
-    phutSinh: profile.phutSinh,
+    phutSinh,
     gioiTinh,
-    duongLich: profile.duongLich !== false,
+    duongLich,
     boTruGio,
-    timeZone: profile.timeZone ?? 7,
-    namXemDaiVan: slice?.namXemDaiVan,
-    namXemTieuVan: slice?.namXemTieuVan,
-    thangLuuNguyet: slice?.thangLuuNguyet,
-    ngayLuuNhat: slice?.ngayLuuNhat,
-    gioThoiVan: slice?.gioThoiVan,
+    timeZone: parseOptionalInt(profile.timeZone) ?? 7,
+    namXemDaiVan: ns?.namXemDaiVan,
+    namXemTieuVan: ns?.namXemTieuVan,
+    thangLuuNguyet: ns?.thangLuuNguyet,
+    ngayLuuNhat: ns?.ngayLuuNhat,
+    gioThoiVan: ns?.gioThoiVan,
   };
 }

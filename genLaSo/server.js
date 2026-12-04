@@ -27,7 +27,7 @@ const {
   parseBoTruGio,
   normalizeGioiTinh,
 } = require(path.join(tuviServerRoot, "src/utils/baziV2/baziEngineV2"));
-const { formatBaziResultV2 } = require(path.join(
+const { formatBaziResultV2, formatBaziBatchV2 } = require(path.join(
   tuviServerRoot,
   "src/utils/baziV2/baziFormatterV2"
 ));
@@ -238,6 +238,21 @@ app.get("/api/get-bazi-result-v2", requireAuthAPI, (req, res) => {
     });
 
     res.json({ baziResult: formatBaziResultV2(chart) });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+});
+
+// Batch BaZi V2: ONE call for K timeline slices across one or more profiles.
+// Mirrors tuvi-server/src/routes/horoscope.routes.ts (POST /api/get-bazi-batch-v2).
+app.post("/api/get-bazi-batch-v2", requireAuthAPI, (req, res) => {
+  try {
+    const body = req.body;
+    if (!body || !Array.isArray(body.profiles) || body.profiles.length === 0) {
+      return res.status(400).json({ error: "profiles array is required" });
+    }
+    res.json({ baziResult: formatBaziBatchV2(body) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Internal Server Error" });

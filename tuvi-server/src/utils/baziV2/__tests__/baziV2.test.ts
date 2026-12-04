@@ -152,7 +152,7 @@ describe("BaZi V2 acceptance invariants", () => {
   });
 
   test("5) Batch endpoint deduplication", () => {
-    const slices = [1, 2, 3, 4, 5].map((m) => ({
+    const slices = [2, 3, 4, 5, 6].map((m) => ({
       namXemDaiVan: 2024,
       namXemTieuVan: 2024,
       thangLuuNguyet: m,
@@ -175,8 +175,12 @@ describe("BaZi V2 acceptance invariants", () => {
     const staticCount = (batch.match(/I\. BaZi Tĩnh/g) || []).length;
     expect(staticCount).toBe(1);
 
-    expect((batch.match(/3\.1\. Trụ Đại Vận/g) || []).length).toBe(5);
-    expect((batch.match(/3\.2\. Trụ Tiểu Vận\/Lưu Niên/g) || []).length).toBe(5);
+    // Hierarchical prefix dedupe: Đại Vận + Lưu Niên are shared (months 2..6 in one
+    // Solar BaZi year), so they are rendered ONCE; Nguyệt/Nhật/Thời vary per slice.
+    expect(batch).toContain("Nền Động Chung (áp dụng chung cho 5 mốc bên dưới)");
+    expect((batch.match(/Hồ sơ Động tại \[/g) || []).length).toBe(5);
+    expect((batch.match(/3\.1\. Trụ Đại Vận/g) || []).length).toBe(1);
+    expect((batch.match(/3\.2\. Trụ Tiểu Vận\/Lưu Niên/g) || []).length).toBe(1);
     expect((batch.match(/3\.3\. Trụ Nguyệt Vận/g) || []).length).toBe(5);
     expect((batch.match(/3\.4\. Trụ Nhật Vận/g) || []).length).toBe(5);
     expect((batch.match(/3\.5\. Trụ Thời Vận/g) || []).length).toBe(5);
@@ -480,7 +484,7 @@ describe("BaZi V2 Part III — orthodox algorithms", () => {
     // Dynamic hour pillar carries its hour-gate label.
     const tv = text.split("\n").find((l) => l.includes("3.5. Trụ Thời Vận"));
     expect(tv).toBeDefined();
-    expect(tv!).toContain("14:00");
+    expect(tv!).toContain("13:00-14:59");
   });
 
   test("Scorched earth: water stem rescues Tuất root; no water → Tuất excluded with warning", () => {
